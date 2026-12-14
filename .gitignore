@@ -1,0 +1,15 @@
+# Local private configuration (Feishu IDs, printer name, logo path)
+config.local.json
+
+# Runtime logs and browser profile
+*.log
+.edge-app-profile/
+
+# Compiled binaries and Windows shortcuts
+*.exe
+*.lnk
+
+# Dependencies and OS artifacts
+node_modules/
+.DS_Store
+Thumbs.db

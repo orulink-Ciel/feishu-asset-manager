@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>设备与资产管理助手</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <div class="brand-text">
+          <h1 id="appTitle">设备与资产管理助手</h1>
+          <span id="syncStatus" class="sync-pill is-loading">正在连接服务…</span>
+          <span id="authStatus" class="sync-pill">飞书登录：检测中…</span>
+          <button type="button" id="btnSwitchAuth" class="btn btn-ghost btn-sm">切换账号</button>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="btnOpenBatchInbound" class="btn btn-secondary">
+          <span class="btn-icon">📦</span>
+          <span>批量入库</span>
+        </button>
+        <button type="button" id="btnOpenPrinter" class="btn btn-secondary">
+          <span class="btn-icon">🏷️</span>
+          <span>独立打标签</span>
+        </button>
+        <button type="button" id="btnOpenGroup" class="btn btn-secondary">
+          <span class="btn-icon">💬</span>
+          <span>飞书群动态</span>
+        </button>
+        <button type="button" id="btnRefresh" class="btn btn-primary">
+          <span class="btn-icon">↻</span>
+          <span>刷新台账</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- 1. 顶部库存看板 -->
+      <section class="dashboard-grid" aria-label="库存概览">
+        <!-- T1 主机看板 -->
+        <article class="stat-card">
+          <div class="stat-card-header">
+            <div>
+              <span class="stat-kicker">核心资产</span>
+              <h2>T1 主机</h2>
+            </div>
+            <span class="stat-total-badge">总量 <strong id="unitTotal">40</strong> 台</span>
+          </div>
+          <div class="stat-metrics">
+            <div class="metric-item">
+              <span class="metric-label">已借出 / 使用中</span>
+              <strong id="unitUsed" class="metric-value text-amber">—</strong>
+            </div>
+            <div class="metric-divider"></div>
+            <div class="metric-item">
+              <span class="metric-label">库内剩余</span>
+              <strong id="unitFree" class="metric-value text-green">—</strong>
+            </div>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div id="unitProgress" class="progress-fill bg-amber" style="width: 0%"></div>
+          </div>
+          <div class="stat-suggestion">
+            <div class="suggestion-text">
+              <span class="suggestion-label">下一个建议出库编号</span>
+              <strong id="nextUnitText" class="suggestion-code">计算中…</strong>
+            </div>
+            <button type="button" id="btnQuickCheckoutUnit" class="btn btn-ghost btn-sm" disabled>
+              快速借出
+            </button>
+          </div>
+        </article>
+
+        <!-- T1 底座看板 -->
+        <article class="stat-card">
+          <div class="stat-card-header">
+            <div>
+              <span class="stat-kicker">配套资产</span>
+              <h2>T1 底座</h2>
+            </div>
+            <span class="stat-total-badge">总量 <strong id="dockTotal">40</strong> 个</span>
+          </div>
+          <div class="stat-metrics">
+            <div class="metric-item">
+              <span class="metric-label">已借出 / 使用中</span>
+              <strong id="dockUsed" class="metric-value text-amber">—</strong>
+            </div>
+            <div class="metric-divider"></div>
+            <div class="metric-item">
+              <span class="metric-label">库内剩余</span>
+              <strong id="dockFree" class="metric-value text-green">—</strong>
+            </div>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div id="dockProgress" class="progress-fill bg-amber" style="width: 0%"></div>
+          </div>
+          <div class="stat-suggestion">
+            <div class="suggestion-text">
+              <span class="suggestion-label">下一个建议出库编号</span>
+              <strong id="nextDockText" class="suggestion-code">计算中…</strong>
+            </div>
+            <button type="button" id="btnQuickCheckoutDock" class="btn btn-ghost btn-sm" disabled>
+              快速借出
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <!-- 2. 扫码枪快捷条 -->
+      <section class="scanner-bar" aria-label="扫码枪快捷识别">
+        <div class="scanner-input-wrap">
+          <span class="scanner-badge">扫码枪就绪</span>
+          <input
+            type="text"
+            id="scannerInput"
+            class="scanner-input"
+            readonly
+            tabindex="0"
+            placeholder="用扫码枪扫一维码，或直接键盘输入编号（如 T1-UNIT-17）按回车自动识别…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" id="btnScanSubmit" class="btn btn-primary btn-sm">识别编号</button>
+        </div>
+        <p class="scanner-hint">
+          提示：<strong>扫码框已开启物理直输模式，无需切换中英文输入法，扫码枪可直接识别</strong>；扫到<strong>在库空闲</strong>设备会自动打开「借出登记」，扫到<strong>已借出</strong>设备会自动打开「归还登记」（按 <kbd>/</kbd> 键可随时聚焦扫码框）。
+        </p>
+      </section>
+
+      <!-- 3. 设备列表与筛选 -->
+      <section class="panel device-panel" aria-label="设备台账列表">
+        <div class="panel-toolbar">
+          <div class="filter-tabs" role="tablist" aria-label="设备筛选">
+            <button type="button" class="filter-tab is-active" data-filter="all">
+              全部 <span class="tab-count" id="countAll">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="unit">
+              机子 <span class="tab-count" id="countUnit">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="dock">
+              底座 <span class="tab-count" id="countDock">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="pc" id="tabFilterPc" hidden>
+              电脑 <span class="tab-count" id="countPc">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="camera" id="tabFilterCamera" hidden>
+              拍摄设备 <span class="tab-count" id="countCamera">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="other" id="tabFilterOther" hidden>
+              其他 <span class="tab-count" id="countOther">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="loaned">
+              已借出 <span class="tab-count" id="countLoaned">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="idle">
+              空闲未分配 <span class="tab-count" id="countIdle">0</span>
+            </button>
+          </div>
+          <div class="search-box">
+            <input
+              type="search"
+              id="searchInput"
+              class="search-input"
+              placeholder="搜索编号、设备名称、借用人或 SN…"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="device-table">
+            <thead>
+              <tr>
+                <th>资产编号 / 名称</th>
+                <th>分类</th>
+                <th>当前状态</th>
+                <th>借用人</th>
+                <th>用途</th>
+                <th>预计归还</th>
+                <th class="col-actions">快捷操作</th>
+              </tr>
+            </thead>
+            <tbody id="deviceTableBody">
+              <tr>
+                <td colspan="7" class="table-empty">
+                  <div class="spinner"></div>
+                  <span>正在加载飞书设备台账…</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 4A. 借出登记弹窗 -->
+  <div id="checkoutModal" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="checkoutModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="checkoutModalTitle">设备借出登记</h3>
+          <p id="checkoutDeviceSummary" class="modal-subtitle">—</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="checkoutModal" aria-label="关闭">✕</button>
+      </div>
+      <form id="checkoutForm" class="modal-body">
+        <input type="hidden" id="checkoutDeviceId" />
+
+        <div class="form-group">
+          <label for="checkoutUser">借用人 <span class="required">*</span></label>
+          <select id="checkoutUser" required>
+            <option value="">请选择借用人…</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="checkoutPurpose">借用用途 <span class="required">*</span></label>
+          <input
+            type="text"
+            id="checkoutPurpose"
+            placeholder="例如：产线测试、外出客户演示、研发联调"
+            required
+          />
+          <div class="quick-chips">
+            <button type="button" class="chip" data-fill-target="checkoutPurpose" data-fill-value="研发调试">研发调试</button>
+            <button type="button" class="chip" data-fill-target="checkoutPurpose" data-fill-value="产线测试">产线测试</button>
+            <button type="button" class="chip" data-fill-target="checkoutPurpose" data-fill-value="外出演示">外出演示</button>
+            <button type="button" class="chip" data-fill-target="checkoutPurpose" data-fill-value="长期固定测试">长期固定测试</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="checkoutReturnDate">预计归还日期（可选）</label>
+          <input type="date" id="checkoutReturnDate" />
+        </div>
+
+        <div class="form-checks">
+          <label class="checkbox-row">
+            <input type="checkbox" id="checkoutPrintLabel" />
+            <span>同时打印资产标签</span>
+          </label>
+          <div id="checkoutPrintExtra" class="nested-box" hidden>
+            <label for="checkoutWarnText">标签警告条文字（可选）</label>
+            <input type="text" id="checkoutWarnText" placeholder="例如：▲ 设备异常待检" />
+            <div class="quick-chips">
+              <button type="button" class="chip" data-fill-target="checkoutWarnText" data-fill-value="▲ 设备异常待检">▲ 设备异常待检</button>
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="checkoutNotifyGroup" checked />
+            <span>同步发消息到飞书群</span>
+          </label>
+          <div id="checkoutTopicBox" class="nested-box">
+            <div class="topic-select-header">
+              <label>发送到群话题</label>
+              <button type="button" id="btnCheckoutRefreshTopics" class="btn btn-ghost btn-sm">刷新话题</button>
+            </div>
+            <div id="checkoutTopicPicker" class="topic-picker">
+              <button type="button" id="checkoutTopicSelected" class="topic-selected-summary" aria-expanded="true">
+                <span class="topic-selected-main">➕ 新开话题（发送一条新消息）</span>
+                <span class="topic-selected-toggle">收起 ▴</span>
+              </button>
+              <div id="checkoutTopicPanel" class="topic-picker-panel">
+                <input
+                  type="search"
+                  id="checkoutTopicSearch"
+                  class="topic-search-input"
+                  placeholder="搜索设备、申请人或用途…"
+                  autocomplete="off"
+                />
+                <div id="checkoutTopicList" class="topic-card-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="checkoutModal">取消</button>
+          <button type="submit" id="btnCheckoutSubmit" class="btn btn-primary">确认借出</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 4B. 归还登记弹窗 -->
+  <div id="returnModal" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="returnModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="returnModalTitle">设备归还登记</h3>
+          <p id="returnDeviceSummary" class="modal-subtitle">—</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="returnModal" aria-label="关闭">✕</button>
+      </div>
+      <form id="returnForm" class="modal-body">
+        <input type="hidden" id="returnDeviceId" />
+
+        <div class="form-group">
+          <label>配件核对</label>
+          <div class="segmented-control">
+            <label class="segment-option">
+              <input type="radio" name="partsCheck" value="齐全" checked />
+              <span>✓ 配件齐全</span>
+            </label>
+            <label class="segment-option">
+              <input type="radio" name="partsCheck" value="有缺失" />
+              <span>! 有缺失 / 异常</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="returnNote">归还备注 / 异常说明（可选）</label>
+          <textarea
+            id="returnNote"
+            rows="3"
+            placeholder="如一切正常可留空，有缺失或故障请简要说明…"
+          ></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="returnPhoto">归还照片（可选）</label>
+          <div class="file-upload-box">
+            <input type="file" id="returnPhoto" accept="image/*" />
+            <div id="returnPhotoPreview" class="photo-preview" hidden>
+              <img id="returnPhotoImg" alt="归还照片预览" />
+              <button type="button" id="btnClearPhoto" class="btn btn-ghost btn-sm">移除照片</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-checks">
+          <label class="checkbox-row">
+            <input type="checkbox" id="returnNotifyGroup" checked />
+            <span>同步发消息到飞书群</span>
+          </label>
+          <div id="returnTopicBox" class="nested-box">
+            <div class="topic-select-header">
+              <label>发送到群话题</label>
+              <button type="button" id="btnReturnRefreshTopics" class="btn btn-ghost btn-sm">刷新话题</button>
+            </div>
+            <div id="returnTopicPicker" class="topic-picker">
+              <button type="button" id="returnTopicSelected" class="topic-selected-summary" aria-expanded="true">
+                <span class="topic-selected-main">➕ 新开话题（发送一条新消息）</span>
+                <span class="topic-selected-toggle">收起 ▴</span>
+              </button>
+              <div id="returnTopicPanel" class="topic-picker-panel">
+                <input
+                  type="search"
+                  id="returnTopicSearch"
+                  class="topic-search-input"
+                  placeholder="搜索设备、申请人或用途…"
+                  autocomplete="off"
+                />
+                <div id="returnTopicList" class="topic-card-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="returnModal">取消</button>
+          <button type="submit" id="btnReturnSubmit" class="btn btn-primary">确认归还</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 4C. 设备详情弹窗 -->
+  <div id="deviceDetailModal" class="modal-backdrop" hidden>
+    <div class="modal-dialog modal-lg" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+      <div class="modal-header">
+        <div>
+          <div class="detail-title-row">
+            <h3 id="detailModalTitle">设备详情</h3>
+            <span id="detailStatusBadge" class="status-badge status-idle">在库</span>
+          </div>
+          <p id="detailDeviceCode" class="modal-subtitle">—</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="deviceDetailModal" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="detail-summary-grid">
+          <div class="detail-kv">
+            <span class="detail-k">分类</span>
+            <strong id="detailCategory" class="detail-v">—</strong>
+          </div>
+          <div class="detail-kv">
+            <span class="detail-k">借用人</span>
+            <strong id="detailUser" class="detail-v">—</strong>
+          </div>
+          <div class="detail-kv">
+            <span class="detail-k">预计归还日期</span>
+            <strong id="detailExpectedReturn" class="detail-v">—</strong>
+          </div>
+          <div class="detail-kv detail-kv-wide">
+            <span class="detail-k">当前用途</span>
+            <strong id="detailPurpose" class="detail-v">—</strong>
+          </div>
+        </div>
+
+        <form id="deviceDetailForm" class="detail-edit-card">
+          <input type="hidden" id="detailDeviceId" />
+          <div class="detail-section-header">
+            <h4>设备档案与备注（可编辑同步飞书）</h4>
+            <button type="submit" id="btnDetailSave" class="btn btn-primary btn-sm">保存修改</button>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="detailModel">型号</label>
+              <input type="text" id="detailModel" placeholder="例如：T1-工厂EVT试产机子" />
+            </div>
+            <div class="form-group">
+              <label for="detailSn">SN</label>
+              <input type="text" id="detailSn" placeholder="例如：SN202612010001" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="detailAccessories">关键配件</label>
+            <input type="text" id="detailAccessories" placeholder="例如：电源适配器、Type-C线" />
+          </div>
+          <div class="form-group">
+            <label for="detailNote">备注</label>
+            <textarea id="detailNote" rows="2" placeholder="故障维修说明、特殊注意事项或链接…"></textarea>
+            <div id="detailNoteLinks" class="detail-note-links" hidden></div>
+          </div>
+        </form>
+
+        <div class="detail-history-section">
+          <h4>历史借还记录</h4>
+          <div id="detailLoansList" class="detail-loans-list">
+            <div class="empty-state">暂无历史借还记录</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4D. 设备状态控制台弹窗（扫码统一入口） -->
+  <div id="deviceConsoleModal" class="modal-backdrop" hidden>
+    <div class="modal-dialog modal-lg" role="dialog" aria-modal="true" aria-labelledby="consoleModalTitle">
+      <div class="modal-header">
+        <div>
+          <div class="detail-title-row">
+            <h3 id="consoleModalTitle">设备状态控制台</h3>
+            <span id="consoleStatusBadge" class="status-badge status-idle">在库</span>
+          </div>
+          <p id="consoleDeviceSummary" class="modal-subtitle">—</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="deviceConsoleModal" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="console-info-bar">
+          <div><span class="detail-k">当前使用人：</span><strong id="consoleCurrentUser">—</strong></div>
+          <div><span class="detail-k">当前用途：</span><strong id="consoleCurrentPurpose">—</strong></div>
+          <div id="consoleCurrentNoteWrap" hidden><span class="detail-k">备注：</span><span id="consoleCurrentNote"></span></div>
+        </div>
+
+        <div class="console-tabs" role="tablist">
+          <button type="button" class="console-tab is-active" data-console-tab="checkout">借出登记</button>
+          <button type="button" class="console-tab" data-console-tab="return">归还入库</button>
+          <button type="button" class="console-tab" data-console-tab="repairDone">修好入库</button>
+          <button type="button" class="console-tab" data-console-tab="changeStatus">送修 / 报废 / 改状态</button>
+        </div>
+
+        <input type="hidden" id="consoleDeviceId" />
+
+        <!-- 页签 1: 借出登记 -->
+        <form id="consoleCheckoutForm" class="console-panel" data-console-panel="checkout">
+          <div class="form-group">
+            <label for="consoleCheckoutUser">借用人 <span class="required">*</span></label>
+            <select id="consoleCheckoutUser" required>
+              <option value="">请选择借用人…</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="consoleCheckoutPurpose">借用用途 <span class="required">*</span></label>
+            <input type="text" id="consoleCheckoutPurpose" placeholder="例如：产线测试、外出客户演示、研发联调" required />
+            <div class="quick-chips">
+              <button type="button" class="chip" data-fill-target="consoleCheckoutPurpose" data-fill-value="研发调试">研发调试</button>
+              <button type="button" class="chip" data-fill-target="consoleCheckoutPurpose" data-fill-value="产线测试">产线测试</button>
+              <button type="button" class="chip" data-fill-target="consoleCheckoutPurpose" data-fill-value="外出演示">外出演示</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="consoleCheckoutReturnDate">预计归还日期（可选）</label>
+            <input type="date" id="consoleCheckoutReturnDate" />
+          </div>
+          <div class="form-checks">
+            <label class="checkbox-row">
+              <input type="checkbox" id="consoleCheckoutPrintLabel" />
+              <span>同时打印资产标签</span>
+            </label>
+            <div id="consoleCheckoutPrintExtra" class="nested-box" hidden>
+              <label for="consoleCheckoutWarnText">标签警告条文字（可选）</label>
+              <input type="text" id="consoleCheckoutWarnText" placeholder="例如：▲ 设备异常待检" />
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="consoleCheckoutNotifyGroup" checked />
+              <span>同步发消息到飞书群</span>
+            </label>
+            <div id="consoleCheckoutTopicBox" class="nested-box">
+              <div class="topic-select-header">
+                <label>发送到群话题</label>
+                <button type="button" id="btnConsoleCheckoutRefreshTopics" class="btn btn-ghost btn-sm">刷新话题</button>
+              </div>
+              <div class="topic-picker">
+                <button type="button" id="consoleCheckoutTopicSelected" class="topic-selected-summary" aria-expanded="false">
+                  <span class="topic-selected-main">➕ 新开话题（发送一条新消息）</span>
+                  <span class="topic-selected-toggle">展开 ▾</span>
+                </button>
+                <div id="consoleCheckoutTopicPanel" class="topic-picker-panel" hidden>
+                  <input type="search" id="consoleCheckoutTopicSearch" class="topic-search-input" placeholder="搜索设备、申请人或用途…" autocomplete="off" />
+                  <div id="consoleCheckoutTopicList" class="topic-card-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="deviceConsoleModal">取消</button>
+            <button type="submit" id="btnConsoleCheckoutSubmit" class="btn btn-primary">确认借出</button>
+          </div>
+        </form>
+
+        <!-- 页签 2: 归还入库 -->
+        <form id="consoleReturnForm" class="console-panel" data-console-panel="return" hidden>
+          <div class="form-group">
+            <label>配件核对</label>
+            <div class="segmented-control">
+              <label class="segment-option">
+                <input type="radio" name="consolePartsCheck" value="齐全" checked />
+                <span>✓ 配件齐全</span>
+              </label>
+              <label class="segment-option">
+                <input type="radio" name="consolePartsCheck" value="有缺失" />
+                <span>! 有缺失 / 异常</span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="consoleReturnNote">归还备注 / 异常说明（可选）</label>
+            <textarea id="consoleReturnNote" rows="2" placeholder="如一切正常可留空，有缺失或故障请简要说明…"></textarea>
+          </div>
+          <div class="form-checks">
+            <label class="checkbox-row">
+              <input type="checkbox" id="consoleReturnNotifyGroup" checked />
+              <span>同步发消息到飞书群</span>
+            </label>
+            <div id="consoleReturnTopicBox" class="nested-box">
+              <div class="topic-select-header">
+                <label>发送到群话题</label>
+                <button type="button" id="btnConsoleReturnRefreshTopics" class="btn btn-ghost btn-sm">刷新话题</button>
+              </div>
+              <div class="topic-picker">
+                <button type="button" id="consoleReturnTopicSelected" class="topic-selected-summary" aria-expanded="false">
+                  <span class="topic-selected-main">➕ 新开话题（发送一条新消息）</span>
+                  <span class="topic-selected-toggle">展开 ▾</span>
+                </button>
+                <div id="consoleReturnTopicPanel" class="topic-picker-panel" hidden>
+                  <input type="search" id="consoleReturnTopicSearch" class="topic-search-input" placeholder="搜索设备、申请人或用途…" autocomplete="off" />
+                  <div id="consoleReturnTopicList" class="topic-card-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="deviceConsoleModal">取消</button>
+            <button type="submit" id="btnConsoleReturnSubmit" class="btn btn-primary">确认归还入库</button>
+          </div>
+        </form>
+
+        <!-- 页签 3: 修好入库 -->
+        <form id="consoleRepairForm" class="console-panel" data-console-panel="repairDone" hidden>
+          <div class="form-group">
+            <label for="consoleRepairNote">维修完成说明（可选，将写入备注并上架为「在库」）</label>
+            <textarea id="consoleRepairNote" rows="2" placeholder="例如：已修复，功能测试正常，重新上架入库"></textarea>
+            <div class="quick-chips">
+              <button type="button" class="chip" data-fill-target="consoleRepairNote" data-fill-value="已修复，功能测试正常，重新上架入库">已修复测试正常</button>
+              <button type="button" class="chip" data-fill-target="consoleRepairNote" data-fill-value="更换配件后恢复正常，重新入库">更换配件恢复正常</button>
+            </div>
+          </div>
+          <div class="form-checks">
+            <label class="checkbox-row">
+              <input type="checkbox" id="consoleRepairNotifyGroup" checked />
+              <span>同步发消息到飞书群</span>
+            </label>
+            <div id="consoleRepairTopicBox" class="nested-box">
+              <div class="topic-select-header">
+                <label>发送到群话题</label>
+                <button type="button" id="btnConsoleRepairRefreshTopics" class="btn btn-ghost btn-sm">刷新话题</button>
+              </div>
+              <div class="topic-picker">
+                <button type="button" id="consoleRepairTopicSelected" class="topic-selected-summary" aria-expanded="false">
+                  <span class="topic-selected-main">➕ 新开话题（发送一条新消息）</span>
+                  <span class="topic-selected-toggle">展开 ▾</span>
+                </button>
+                <div id="consoleRepairTopicPanel" class="topic-picker-panel" hidden>
+                  <input type="search" id="consoleRepairTopicSearch" class="topic-search-input" placeholder="搜索设备、申请人或用途…" autocomplete="off" />
+                  <div id="consoleRepairTopicList" class="topic-card-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="deviceConsoleModal">取消</button>
+            <button type="submit" id="btnConsoleRepairSubmit" class="btn btn-primary">确认修好入库</button>
+          </div>
+        </form>
+
+        <!-- 页签 4: 送修 / 报废 / 改状态 -->
+        <form id="consoleStatusForm" class="console-panel" data-console-panel="changeStatus" hidden>
+          <div class="form-group">
+            <label for="consoleTargetStatus">目标状态 <span class="required">*</span></label>
+            <select id="consoleTargetStatus" required>
+              <option value="维修中">维修中</option>
+              <option value="已报废">已报废</option>
+              <option value="使用中">使用中</option>
+              <option value="在库">在库</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="consoleStatusNote">故障原因 / 状态变更说明</label>
+            <textarea id="consoleStatusNote" rows="2" placeholder="例如：设备故障待修、外壳损坏报废等…"></textarea>
+            <div class="quick-chips">
+              <button type="button" class="chip" data-fill-target="consoleStatusNote" data-fill-value="设备故障待修">设备故障待修</button>
+              <button type="button" class="chip" data-fill-target="consoleStatusNote" data-fill-value="硬件故障送修">硬件故障送修</button>
+              <button type="button" class="chip" data-fill-target="consoleStatusNote" data-fill-value="配件老化报废">配件老化报废</button>
+            </div>
+          </div>
+          <div class="form-checks">
+            <label class="checkbox-row">
+              <input type="checkbox" id="consoleStatusNotifyGroup" checked />
+              <span>同步发消息到飞书群</span>
+            </label>
+            <div id="consoleStatusTopicBox" class="nested-box">
+              <div class="topic-select-header">
+                <label>发送到群话题</label>
+                <button type="button" id="btnConsoleStatusRefreshTopics" class="btn btn-ghost btn-sm">刷新话题</button>
+              </div>
+              <div class="topic-picker">
+                <button type="button" id="consoleStatusTopicSelected" class="topic-selected-summary" aria-expanded="false">
+                  <span class="topic-selected-main">➕ 新开话题（发送一条新消息）</span>
+                  <span class="topic-selected-toggle">展开 ▾</span>
+                </button>
+                <div id="consoleStatusTopicPanel" class="topic-picker-panel" hidden>
+                  <input type="search" id="consoleStatusTopicSearch" class="topic-search-input" placeholder="搜索设备、申请人或用途…" autocomplete="off" />
+                  <div id="consoleStatusTopicList" class="topic-card-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="deviceConsoleModal">取消</button>
+            <button type="submit" id="btnConsoleStatusSubmit" class="btn btn-primary">确认变更状态</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4E. 新设备批量入库弹窗 -->
+  <div id="batchInboundModal" class="modal-backdrop" hidden>
+    <div class="modal-dialog modal-lg" role="dialog" aria-modal="true" aria-labelledby="batchInboundTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="batchInboundTitle">新设备批量入库</h3>
+          <p class="modal-subtitle">批量录入新设备到飞书《设备台账》，默认状态为「在库」</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="batchInboundModal" aria-label="关闭">✕</button>
+      </div>
+
+      <form id="batchInboundForm" class="modal-body">
+        <div class="console-tabs" role="tablist">
+          <button type="button" class="inbound-tab is-active" data-inbound-tab="range">按号段批量生成</button>
+          <button type="button" class="inbound-tab" data-inbound-tab="paste">粘贴清单逐台录入</button>
+        </div>
+
+        <!-- 模式 1: 按号段批量生成 -->
+        <div id="inboundPanelRange" class="console-panel">
+          <div class="form-group">
+            <label>编码规则预设</label>
+            <div class="inbound-preset-grid">
+              <button type="button" class="inbound-preset-btn is-active" data-inbound-preset="unit">样机主机</button>
+              <button type="button" class="inbound-preset-btn" data-inbound-preset="dock">样机底座</button>
+              <button type="button" class="inbound-preset-btn" data-inbound-preset="pc">办公电脑</button>
+              <button type="button" class="inbound-preset-btn" data-inbound-preset="camera">拍摄设备</button>
+              <button type="button" class="inbound-preset-btn" data-inbound-preset="custom">自定义</button>
+            </div>
+          </div>
+
+          <div id="inboundBatchTagRow" class="inbound-helper-row">
+            <label for="inboundBatchTag">批次代号：</label>
+            <input type="text" id="inboundBatchTag" value="T2" placeholder="如 T1 / T2" />
+            <div class="quick-chips">
+              <button type="button" class="chip inbound-tag-chip" data-tag="T1">T1</button>
+              <button type="button" class="chip inbound-tag-chip" data-tag="T2">T2</button>
+              <button type="button" class="chip inbound-tag-chip" data-tag="T3">T3</button>
+            </div>
+          </div>
+
+          <div id="inboundYmRow" class="inbound-helper-row" hidden>
+            <label class="checkbox-row">
+              <input type="checkbox" id="inboundUseYm" />
+              <span id="inboundYmLabel">带当前年月前缀（如 2612）</span>
+            </label>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="inboundRangeCategory">设备分类 <span class="required">*</span></label>
+              <select id="inboundRangeCategory">
+                <option value="电脑">电脑</option>
+                <option value="拍摄设备">拍摄设备</option>
+                <option value="产品样机" selected>产品样机</option>
+                <option value="其他">其他</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="inboundRangeModel">统一型号（可选）</label>
+              <input type="text" id="inboundRangeModel" placeholder="例如：T2-试产样机 / MacBook Pro 14" />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="inboundNamePrefix">名称前缀 <span class="required">*</span></label>
+              <input type="text" id="inboundNamePrefix" value="T2机子-" placeholder="例如：T2机子- / 办公电脑-" />
+            </div>
+            <div class="form-group">
+              <label for="inboundCodePrefix">条码编号前缀 <span class="required">*</span></label>
+              <input type="text" id="inboundCodePrefix" value="T2-UNIT-" placeholder="例如：T2-UNIT- / PC-" />
+              <span class="field-hint">建议条码总长 12 位以内，红光扫码枪最易稳定识别</span>
+            </div>
+          </div>
+
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="inboundStartNum">起始序号</label>
+              <input type="number" id="inboundStartNum" value="1" min="1" max="9999" />
+            </div>
+            <div class="form-group">
+              <label for="inboundCount">入库数量</label>
+              <input type="number" id="inboundCount" value="5" min="1" max="200" />
+            </div>
+            <div class="form-group">
+              <label for="inboundPadWidth">序号位数</label>
+              <select id="inboundPadWidth">
+                <option value="2" selected>2 位（01, 02…）</option>
+                <option value="3">3 位（001, 002…）</option>
+                <option value="1">不补零（1, 2…）</option>
+              </select>
+            </div>
+          </div>
+          <div id="inboundSeqHint" class="inbound-seq-hint">新前缀/新批次，从 01 开始</div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="inboundRangeAccessories">关键配件（可选）</label>
+              <input type="text" id="inboundRangeAccessories" placeholder="例如：原装电源、Type-C线" />
+            </div>
+            <div class="form-group">
+              <label for="inboundRangeNote">备注（可选）</label>
+              <input type="text" id="inboundRangeNote" placeholder="例如：2026年12月新采购" />
+            </div>
+          </div>
+
+          <div id="inboundRangePreview" class="inbound-preview-box"></div>
+        </div>
+
+        <!-- 模式 2: 粘贴清单逐台录入 -->
+        <div id="inboundPanelPaste" class="console-panel" hidden>
+          <div class="form-group">
+            <label for="inboundPasteCategory">设备分类 <span class="required">*</span></label>
+            <select id="inboundPasteCategory">
+              <option value="电脑">电脑</option>
+              <option value="拍摄设备">拍摄设备</option>
+              <option value="产品样机">产品样机</option>
+              <option value="其他">其他</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="inboundPasteLines">设备清单（每行一台，用 | 分隔字段）</label>
+            <textarea
+              id="inboundPasteLines"
+              rows="6"
+              placeholder="格式：设备名称 | 资产编号 | 型号 | SN | 关键配件（后三项可省略）&#10;MacBook-01 | PC-01 | MacBook Pro 14 | C02XYZ123 | 电源适配器&#10;Sony A7M4-01 | CAM-01 | ILCE-7M4 | SN998877 | 24-70镜头+电池"
+            ></textarea>
+          </div>
+          <div id="inboundPastePreview" class="inbound-preview-box"></div>
+        </div>
+
+        <div class="form-checks">
+          <label class="checkbox-row">
+            <input type="checkbox" id="inboundPrintLabels" />
+            <span>入库后立即批量打印资产标签</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="inboundNotifyGroup" checked />
+            <span>同步发入库通知到飞书群</span>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="batchInboundModal">取消</button>
+          <button type="submit" id="btnBatchInboundSubmit" class="btn btn-primary">确认批量入库</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 5. 独立打标签抽屉 -->
+  <div id="printerDrawer" class="drawer-backdrop" hidden>
+    <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="printerDrawerTitle">
+      <div class="drawer-header">
+        <div>
+          <h3 id="printerDrawerTitle">独立标签打印</h3>
+          <p class="drawer-subtitle">直接连接标签打印机出纸</p>
+        </div>
+        <button type="button" class="modal-close" data-close-drawer="printerDrawer" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="drawer-body">
+        <div class="notice-banner">
+          <strong>提示：仅打印标签，不修改飞书表格</strong>
+          <span>适合补打损坏标签、批量预打空白资产贴纸或测试条码。</span>
+        </div>
+
+        <div class="form-group">
+          <label>快捷类型模板</label>
+          <div class="template-grid">
+            <button type="button" class="template-btn is-active" data-preset="unit">T1 机子</button>
+            <button type="button" class="template-btn" data-preset="dock">T1 底座</button>
+            <button type="button" class="template-btn" data-preset="custom">自定义</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="label-row">
+            <label for="printBatchLines">批量编号列表（每行一个，支持编号或「名称|编号」）</label>
+            <button type="button" id="btnFillBatchSample" class="btn btn-ghost btn-sm">填入示例</button>
+          </div>
+          <textarea
+            id="printBatchLines"
+            rows="6"
+            placeholder="每行一个编号，例如：&#10;T1-UNIT-18&#10;T1-UNIT-19&#10;或自定义：T1机子-18号|T1-UNIT-18"
+          ></textarea>
+          <span class="field-hint">系统会自动将 T1-UNIT-18 识别为「T1机子-18号」、T1-DOCK-05 识别为「T1底座-05号」（右上角统一为「固定资产」）。</span>
+        </div>
+
+        <details class="more-options">
+          <summary>更多选项（异常警告条）</summary>
+          <div class="more-options-body">
+            <div class="form-group">
+              <label for="printWarnText">底部警告条（可选）</label>
+              <input type="text" id="printWarnText" placeholder="如：▲ 设备异常待检" />
+              <div class="quick-chips">
+                <button type="button" class="chip" data-fill-target="printWarnText" data-fill-value="▲ 设备异常待检">▲ 设备异常待检</button>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div id="printPreviewBox" class="preview-box" hidden>
+          <div class="preview-title">预览结果</div>
+          <div id="printPreviewContent" class="preview-content"></div>
+        </div>
+      </div>
+
+      <div class="drawer-footer">
+        <button type="button" id="btnPrintDryRun" class="btn btn-secondary">生成预览</button>
+        <button type="button" id="btnPrintExecute" class="btn btn-primary">立即打印标签</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 6. 飞书群动态抽屉 -->
+  <div id="groupDrawer" class="drawer-backdrop" hidden>
+    <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="groupDrawerTitle">
+      <div class="drawer-header">
+        <div>
+          <h3 id="groupDrawerTitle">飞书群动态</h3>
+          <p class="drawer-subtitle">查看群内最近的设备借还申请与通知</p>
+        </div>
+        <button type="button" class="modal-close" data-close-drawer="groupDrawer" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="drawer-body">
+        <div class="group-actions-bar">
+          <button type="button" id="btnFetchGroupMessages" class="btn btn-primary btn-block">
+            读取飞书群最新消息
+          </button>
+        </div>
+        <div id="groupMessagesList" class="message-list">
+          <div class="empty-state">点击上方按钮，读取飞书群内的最新消息。</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 7. 全局 Toast 提示容器 -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

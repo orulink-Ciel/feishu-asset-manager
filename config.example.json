@@ -1,0 +1,14 @@
+{
+  "appTitle": "设备与资产管理助手",
+  "brandText": "FIXED ASSET",
+  "feishu": {
+    "baseToken": "your_feishu_base_token",
+    "deviceTableId": "tbl_your_device_table_id",
+    "loanTableId": "tbl_your_loan_table_id",
+    "groupChatId": "oc_your_group_chat_id"
+  },
+  "printer": {
+    "name": "YourThermalPrinterName",
+    "logoPath": ""
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "feishu-asset-manager",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "飞书多维表格设备台账与热敏标签打印桌面助手",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "build:exe": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-exe.ps1"
+  }
+}
