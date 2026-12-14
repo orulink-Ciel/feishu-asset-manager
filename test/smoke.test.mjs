@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { compareSemver, getLocalVersion } from '../src/ota_service.mjs';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -192,4 +193,24 @@ test('HTTP server serves static files, healthz, overview, and dryRun print API',
       'previewDataUrls[0] must be a PNG data URL'
     );
   });
+
+  await t.test('GET /api/ota/check returns valid OTA check payload', async () => {
+    const res = await fetch(`${baseUrl}/api/ota/check`);
+    const data = await res.json();
+    assert.equal(typeof data.ok, 'boolean');
+    if (res.status === 200 && data.ok) {
+      assert.equal(data.currentVersion, '0.1.0');
+      assert.equal(typeof data.latestVersion, 'string');
+      assert.equal(typeof data.hasUpdate, 'boolean');
+    }
+  });
+});
+
+test('compareSemver and getLocalVersion work as expected', async () => {
+  assert.equal(await getLocalVersion(), '0.1.0');
+  assert.equal(compareSemver('0.1.0', '0.1.0'), 0);
+  assert.equal(compareSemver('v0.1.0', '0.1.0'), 0);
+  assert.ok(compareSemver('0.2.0', '0.1.0') > 0);
+  assert.ok(compareSemver('v0.1.1', '0.1.0') > 0);
+  assert.ok(compareSemver('0.1.0', '1.0.0') < 0);
 });

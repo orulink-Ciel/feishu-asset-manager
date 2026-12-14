@@ -1,6 +1,6 @@
 {
   "name": "feishu-asset-manager",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "飞书多维表格设备台账与热敏标签打印桌面助手",

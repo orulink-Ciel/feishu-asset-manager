@@ -14,12 +14,17 @@
         <div class="brand-mark" aria-hidden="true">A</div>
         <div class="brand-text">
           <h1 id="appTitle">设备与资产管理助手</h1>
+          <span id="appVersionBadge" class="sync-pill">v0.1.0</span>
           <span id="syncStatus" class="sync-pill is-loading">正在连接服务…</span>
           <span id="authStatus" class="sync-pill">飞书登录：检测中…</span>
           <button type="button" id="btnSwitchAuth" class="btn btn-ghost btn-sm">切换账号</button>
         </div>
       </div>
       <div class="topbar-actions">
+        <button type="button" id="btnOpenOta" class="btn btn-secondary">
+          <span>检查更新</span>
+          <span id="otaUpdateDot" class="ota-badge" hidden>新版本</span>
+        </button>
         <button type="button" id="btnOpenBatchInbound" class="btn btn-secondary">
           <span class="btn-icon">📦</span>
           <span>批量入库</span>
@@ -814,6 +819,48 @@
           <button type="submit" id="btnBatchInboundSubmit" class="btn btn-primary">确认批量入库</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- 4F. 检查更新 / OTA 升级弹窗 -->
+  <div id="otaModal" class="modal-backdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="otaModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="otaModalTitle">检查更新 / 在线升级</h3>
+          <p class="modal-subtitle">从 GitHub 仓库拉取最新代码并保留本地配置</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="otaModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="detail-summary-grid">
+          <div class="detail-kv">
+            <span class="detail-k">当前版本</span>
+            <strong id="otaCurrentVersion" class="detail-v">v0.1.0</strong>
+          </div>
+          <div class="detail-kv">
+            <span class="detail-k">最新版本</span>
+            <strong id="otaLatestVersion" class="detail-v">—</strong>
+          </div>
+          <div class="detail-kv">
+            <span class="detail-k">状态</span>
+            <span id="otaStatusText" class="status-badge status-muted">待检查</span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="label-row">
+            <label>更新说明</label>
+            <a id="otaReleaseLink" class="inline-link-pill" href="#" target="_blank" rel="noopener noreferrer" hidden>查看 Release ↗</a>
+          </div>
+          <div id="otaReleaseNotes" class="inbound-preview-box">点击「重新检查」获取最新版本信息。</div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btnOtaRecheck" class="btn btn-secondary">重新检查</button>
+          <button type="button" id="btnOtaUpgrade" class="btn btn-primary" hidden>立即升级并重启</button>
+        </div>
+      </div>
     </div>
   </div>
 

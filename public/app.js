@@ -29,9 +29,12 @@
 
   const els = {
     appTitle: $('appTitle'),
+    appVersionBadge: $('appVersionBadge'),
     syncStatus: $('syncStatus'),
     authStatus: $('authStatus'),
     btnSwitchAuth: $('btnSwitchAuth'),
+    btnOpenOta: $('btnOpenOta'),
+    otaUpdateDot: $('otaUpdateDot'),
     btnOpenBatchInbound: $('btnOpenBatchInbound'),
     btnOpenPrinter: $('btnOpenPrinter'),
     btnOpenGroup: $('btnOpenGroup'),
@@ -208,6 +211,15 @@
     inboundPrintLabels: $('inboundPrintLabels'),
     inboundNotifyGroup: $('inboundNotifyGroup'),
     btnBatchInboundSubmit: $('btnBatchInboundSubmit'),
+
+    otaModal: $('otaModal'),
+    otaCurrentVersion: $('otaCurrentVersion'),
+    otaLatestVersion: $('otaLatestVersion'),
+    otaStatusText: $('otaStatusText'),
+    otaReleaseLink: $('otaReleaseLink'),
+    otaReleaseNotes: $('otaReleaseNotes'),
+    btnOtaRecheck: $('btnOtaRecheck'),
+    btnOtaUpgrade: $('btnOtaUpgrade'),
 
     printerDrawer: $('printerDrawer'),
     printWarnText: $('printWarnText'),
@@ -455,6 +467,9 @@
       if (data.appTitle) {
         document.title = data.appTitle;
         if (els.appTitle) els.appTitle.textContent = data.appTitle;
+      }
+      if (data.version && els.appVersionBadge) {
+        els.appVersionBadge.textContent = `v${String(data.version).replace(/^v/i, '')}`;
       }
       state.stats = data.stats || {};
       state.devices = Array.isArray(data.devices) ? data.devices.map(normalizeDevice) : [];
@@ -1761,6 +1776,111 @@
     }
   }
 
+  // --- 检查更新 / OTA 在线升级 ---
+  async function checkOtaUpdate(silent = false) {
+    if (!silent) {
+      setButtonLoading(els.btnOtaRecheck, true, '检查中…');
+      els.otaStatusText.textContent = '正在检查…';
+      els.otaStatusText.className = 'status-badge status-muted';
+    }
+    try {
+      const data = await apiRequest('/api/ota/check');
+      const current = String(data.currentVersion || '0.1.0').replace(/^v/i, '');
+      const latest = String(data.latestVersion || current).replace(/^v/i, '');
+      const hasUpdate = Boolean(data.hasUpdate);
+
+      if (els.appVersionBadge) els.appVersionBadge.textContent = `v${current}`;
+      els.otaCurrentVersion.textContent = `v${current}`;
+      els.otaLatestVersion.textContent = `v${latest}`;
+      els.otaUpdateDot.hidden = !hasUpdate;
+      els.btnOtaUpgrade.hidden = !hasUpdate;
+
+      if (hasUpdate) {
+        els.otaStatusText.textContent = '发现新版本';
+        els.otaStatusText.className = 'status-badge status-loaned';
+      } else {
+        els.otaStatusText.textContent = '已是最新版本';
+        els.otaStatusText.className = 'status-badge status-idle';
+      }
+
+      els.otaReleaseNotes.textContent = data.releaseNotes || (hasUpdate ? '有可用更新，点击下方按钮立即升级。' : '当前已是最新版本。');
+      if (data.releaseUrl) {
+        els.otaReleaseLink.href = data.releaseUrl;
+        els.otaReleaseLink.hidden = false;
+      } else {
+        els.otaReleaseLink.hidden = true;
+      }
+    } catch (err) {
+      if (!silent) {
+        els.otaStatusText.textContent = '检查失败';
+        els.otaStatusText.className = 'status-badge status-warn';
+        els.otaReleaseNotes.textContent = `检查更新失败：${err.message}`;
+        showToast(`检查更新失败：${err.message}`, 'error');
+      }
+    } finally {
+      if (!silent) {
+        setButtonLoading(els.btnOtaRecheck, false);
+      }
+    }
+  }
+
+  function openOtaModal() {
+    els.otaModal.hidden = false;
+    checkOtaUpdate(false);
+  }
+
+  async function waitForServerHealthz(timeoutMs = 15000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      await new Promise((r) => setTimeout(r, 600));
+      try {
+        const res = await fetch('/healthz', { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.ok) return true;
+        }
+      } catch {
+        // 服务重启期间连接拒绝属正常现象，继续轮询
+      }
+    }
+    return false;
+  }
+
+  async function performOtaUpgradeAndRestart() {
+    setButtonLoading(els.btnOtaUpgrade, true, '正在拉取更新…');
+    els.btnOtaRecheck.disabled = true;
+    try {
+      const upRes = await apiRequest('/api/ota/upgrade', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      showToast(upRes.message || '代码更新成功，正在重启后台服务…', 'info');
+
+      setButtonLoading(els.btnOtaUpgrade, true, '正在重启服务…');
+      try {
+        await apiRequest('/api/ota/restart', {
+          method: 'POST',
+          body: JSON.stringify({}),
+        });
+      } catch {
+        // 重启过程可能立即断开当前请求
+      }
+
+      const ready = await waitForServerHealthz(15000);
+      if (ready) {
+        showToast('升级完成，正在刷新页面…', 'success');
+        setTimeout(() => window.location.reload(), 400);
+      } else {
+        showToast('后台服务重启超时，请手动刷新页面或重新打开应用', 'error');
+      }
+    } catch (err) {
+      showToast(`在线升级失败：${err.message}`, 'error');
+    } finally {
+      setButtonLoading(els.btnOtaUpgrade, false);
+      els.btnOtaRecheck.disabled = false;
+    }
+  }
+
   // --- 行内一键直打 ---
   async function printSingleDeviceDirect(device, btn) {
     const item = formatAssetLabelItem(device);
@@ -1998,7 +2118,7 @@
     });
 
     // 点击遮罩关闭弹窗/抽屉
-    [els.checkoutModal, els.returnModal, els.deviceDetailModal, els.deviceConsoleModal, els.batchInboundModal, els.printerDrawer, els.groupDrawer].forEach((backdrop) => {
+    [els.checkoutModal, els.returnModal, els.deviceDetailModal, els.deviceConsoleModal, els.batchInboundModal, els.otaModal, els.printerDrawer, els.groupDrawer].forEach((backdrop) => {
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) {
           backdrop.hidden = true;
@@ -2081,6 +2201,10 @@
     els.btnClearPhoto.addEventListener('click', clearReturnPhoto);
     els.returnForm.addEventListener('submit', submitReturn);
 
+    els.btnOpenOta.addEventListener('click', openOtaModal);
+    els.btnOtaRecheck.addEventListener('click', () => checkOtaUpdate(false));
+    els.btnOtaUpgrade.addEventListener('click', performOtaUpgradeAndRestart);
+
     els.btnOpenBatchInbound.addEventListener('click', openBatchInboundModal);
     document.querySelectorAll('.inbound-tab').forEach((tab) => {
       tab.addEventListener('click', () => switchInboundTab(tab.dataset.inboundTab));
@@ -2143,6 +2267,7 @@
         els.deviceDetailModal.hidden = true;
         els.deviceConsoleModal.hidden = true;
         els.batchInboundModal.hidden = true;
+        els.otaModal.hidden = true;
         els.printerDrawer.hidden = true;
         els.groupDrawer.hidden = true;
       } else if (e.key === '/' && !isTyping) {
@@ -2155,5 +2280,6 @@
   // --- 初始化 ---
   bindEvents();
   loadOverview(true);
+  checkOtaUpdate(true);
   els.scannerInput.focus();
 })();

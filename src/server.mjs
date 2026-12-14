@@ -17,6 +17,12 @@ import {
 } from './lark_service.mjs';
 import { printLabels } from './printer_service.mjs';
 import { config } from './config.mjs';
+import {
+  getLocalVersion,
+  checkOtaUpdate,
+  performOtaUpgrade,
+  spawnDetachedServer,
+} from './ota_service.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
@@ -102,7 +108,12 @@ export function createAppServer() {
 
       if (method === 'GET' && pathname === '/api/overview') {
         const overview = await getOverview();
-        return sendJson(res, 200, { ok: true, appTitle: config.appTitle, ...overview });
+        return sendJson(res, 200, {
+          ok: true,
+          version: getLocalVersion(),
+          appTitle: config.appTitle,
+          ...overview,
+        });
       }
 
       if (method === 'POST' && pathname === '/api/checkout') {
@@ -360,6 +371,32 @@ export function createAppServer() {
           : 20;
         const messages = await listGroupMessages(pageSize);
         return sendJson(res, 200, { ok: true, messages });
+      }
+
+      if (method === 'GET' && pathname === '/api/ota/check') {
+        const result = await checkOtaUpdate();
+        return sendJson(res, 200, result);
+      }
+
+      if (method === 'POST' && pathname === '/api/ota/upgrade') {
+        const result = await performOtaUpgrade();
+        return sendJson(res, 200, result);
+      }
+
+      if (method === 'POST' && pathname === '/api/ota/restart') {
+        const activePort = server.address()?.port || parsePort(process.argv.slice(2));
+        sendJson(res, 200, { ok: true, restarting: true, port: activePort });
+        setTimeout(() => {
+          server.close(() => {
+            spawnDetachedServer(activePort);
+            process.exit(0);
+          });
+          setTimeout(() => {
+            spawnDetachedServer(activePort);
+            process.exit(0);
+          }, 800).unref();
+        }, 80);
+        return;
       }
 
       if (method === 'POST' && pathname === '/api/shutdown') {
